@@ -11,43 +11,43 @@ from database import conectar_banco
 auth_bp = Blueprint("auth", __name__)
 
 
+def ler_usuario_token():
+    autorizacao = request.headers.get("Authorization", "")
+
+    if not autorizacao.startswith("Bearer "):
+        return None, (jsonify({"erro": True, "mensagem": "Token não informado"}), 401)
+
+    token = autorizacao.replace("Bearer ", "", 1)
+
+    try:
+        usuario = jwt.decode(
+            token,
+            current_app.config["SECRET_KEY"],
+            algorithms=["HS256"]
+        )
+        return usuario, None
+    except jwt.ExpiredSignatureError:
+        return None, (jsonify({"erro": True, "mensagem": "Token expirado"}), 401)
+    except jwt.InvalidTokenError:
+        return None, (jsonify({"erro": True, "mensagem": "Token inválido"}), 401)
+
+
 def token_obrigatorio(funcao):
     @wraps(funcao)
     def protegida(*args, **kwargs):
-        autorizacao = request.headers.get("Authorization", "")
-        if not autorizacao.startswith("Bearer "):
-            return jsonify({"erro": True, "mensagem": "Token JWT não informado", "status": 401}), 401
-
-        token = autorizacao.split(" ", 1)[1].strip()
-        try:
-            dados = jwt.decode(
-                token,
-                current_app.config["SECRET_KEY"],
-                algorithms=["HS256"]
-            )
-        except jwt.ExpiredSignatureError:
-            return jsonify({"erro": True, "mensagem": "Token expirado", "status": 401}), 401
-        except jwt.InvalidTokenError:
-            return jsonify({"erro": True, "mensagem": "Token inválido", "status": 401}), 401
-
-        return funcao(dados, *args, **kwargs)
+        usuario, erro = ler_usuario_token()
+        if erro:
+            return erro
+        return funcao(usuario, *args, **kwargs)
     return protegida
 
 
 def admin_obrigatorio(funcao):
     @wraps(funcao)
     def protegida(*args, **kwargs):
-        autorizacao = request.headers.get("Authorization", "")
-        if not autorizacao.startswith("Bearer "):
-            return jsonify({"erro": True, "mensagem": "Token JWT não informado", "status": 401}), 401
-
-        token = autorizacao.split(" ", 1)[1].strip()
-        try:
-            usuario = jwt.decode(token, current_app.config["SECRET_KEY"], algorithms=["HS256"])
-        except jwt.ExpiredSignatureError:
-            return jsonify({"erro": True, "mensagem": "Token expirado", "status": 401}), 401
-        except jwt.InvalidTokenError:
-            return jsonify({"erro": True, "mensagem": "Token inválido", "status": 401}), 401
+        usuario, erro = ler_usuario_token()
+        if erro:
+            return erro
 
         if usuario.get("perfil") != "administrador":
             return jsonify({"erro": True, "mensagem": "Acesso permitido apenas para administradores", "status": 403}), 403
